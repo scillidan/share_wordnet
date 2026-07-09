@@ -1,0 +1,201 @@
+name: Release
+
+on:
+  schedule:
+    - cron: '0 0 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v6
+      with:
+        persist-credentials: false
+
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y zip
+
+    - name: (WordNet) Fetch latest release date
+      id: get_latest_release
+      run: |
+        base_url="https://wordnetcode.princeton.edu/wn"
+        version_pattern="^[0-9]+\.[0-9]+$"
+        known_versions=("3.1")
+        last_version_file="last_version.txt"
+
+        if [[ -f $last_version_file ]]; then
+          last_version=$(cat $last_version_file)
+          echo "Last known version: $last_version"
+        else
+          last_version=""
+          echo "No last version file found"
+        fi
+
+        latest_version=""
+        for version in "${known_versions[@]}"; do
+          download_url="${base_url}${version}.dict.tar.gz"
+          echo "Checking: $download_url"
+          if curl --head --silent --fail "$download_url" > /dev/null; then
+            echo "Found valid version: $version"
+            latest_version="$version"
+            echo "latest_version=$latest_version" >> $GITHUB_OUTPUT
+            break
+          else
+            echo "Version $version not found or not accessible"
+          fi
+        done
+
+        if [[ -z "$latest_version" ]]; then
+          echo "ERROR: No valid version found"
+          exit 1
+        fi
+
+        echo "$latest_version" > "$last_version_file"
+        echo "Latest version: $latest_version"
+        echo "Last version: $last_version"
+
+    - name: (WordNet) Check last release version from GitHub releases
+      id: check_last_release
+      run: |
+        response=$(curl -s \
+          -H "Accept: application/vnd.github.v3+json" \
+          https://api.github.com/repos/${{ github.repository }}/releases/latest \
+          2>/dev/null || echo "")
+
+        if [[ -n "$response" ]] && [[ "$response" != *"Not Found"* ]]; then
+          LATEST_TAG=$(echo "$response" | grep '"tag_name"' | cut -d'"' -f4 || echo "")
+        else
+          LATEST_TAG=""
+        fi
+
+        if [[ -z "$LATEST_TAG" ]]; then
+          echo "No previous releases found or repository not accessible"
+          LATEST_TAG="v0.0.0"
+        fi
+
+        echo "last_release=$LATEST_TAG" >> $GITHUB_OUTPUT
+        echo "Last release from GitHub: $LATEST_TAG"
+
+    - name: (WordNet) Check if new release is available
+      id: check_new_release
+      run: |
+        LAST_RELEASE="${{ steps.check_last_release.outputs.last_release }}"
+        LATEST_VERSION="${{ steps.get_latest_release.outputs.latest_version }}"
+        echo "Comparing: GitHub tag '$LAST_RELEASE' vs Latest version '$LATEST_VERSION'"
+        CLEAN_TAG="${LAST_RELEASE#v}"
+
+        if [[ "$CLEAN_TAG" == "$LATEST_VERSION" ]]; then
+          echo "No new version available"
+          echo "should_continue=false" >> $GITHUB_OUTPUT
+        else
+          echo "New version found: $LATEST_VERSION (previous: $CLEAN_TAG)"
+          echo "should_continue=true" >> $GITHUB_OUTPUT
+        fi
+
+    - name: (WordNet) Exit if no new release
+      if: steps.check_new_release.outputs.should_continue == 'false'
+      run: |
+        echo "No new release available. Cancelling workflow."
+        exit 0
+
+    - name: (WordNet) Download latest version
+      if: steps.check_new_release.outputs.should_continue == 'true'
+      env:
+        VERSION: ${{ steps.get_latest_release.outputs.latest_version }}
+      run: |
+        wget "https://wordnetcode.princeton.edu/wn${VERSION}.dict.tar.gz"
+
+    - name: (WordNet) Decompress archive
+      if: steps.check_new_release.outputs.should_continue == 'true'
+      env:
+        VERSION: ${{ steps.get_latest_release.outputs.latest_version }}
+      run: |
+        mkdir wn${VERSION}-dict
+        tar -xzf "wn${VERSION}.dict.tar.gz" -C wn${VERSION}-dict --strip-components=1
+
+    - name: Set up Python
+      if: steps.check_new_release.outputs.should_continue == 'true'
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.12"
+
+    - name: Install pyglossary and dependencies
+      if: steps.check_new_release.outputs.should_continue == 'true'
+      run: pip install pyglossary lxml beautifulsoup4 python-idzip tqdm pyicu
+
+    - name: Convert with pyglossary and python scripts
+      if: steps.check_new_release.outputs.should_continue == 'true'
+      env:
+        VERSION: ${{ steps.get_latest_release.outputs.latest_version }}
+      run: |
+        filename=wordnet-${VERSION}
+        dictname=WordNet
+
+        # stardict-original
+        pyglossary ./wn${VERSION}-dict ./${filename}-stardict-original --read-format=Wordnet --write-format=Stardict --name=${dictname}
+
+        # tabfile
+        pyglossary ./wn${VERSION}-dict ./_${filename}.txt --read-format=Wordnet --write-format=Tabfile
+
+        # tabfile-formatted
+        python text_format.py _${filename}.txt _${filename}-formatted.txt
+
+        # stardict
+        pyglossary ./_${filename}-formatted.txt ./${filename}-stardict --read-format=Tabfile --write-format=Stardict --name=${dictname}
+
+        # tabfile-formatted-html2ansi
+        python html2ansi.py _${filename}-formatted.txt _${filename}-formatted-html2ansi.txt
+
+        # sdcv
+        pyglossary ./_${filename}-formatted-html2ansi.txt ./${filename}-sdcv --read-format=Tabfile --write-format=Stardict --name=${dictname}
+
+        # dictd
+        pyglossary ./_${filename}-formatted-html2ansi.txt ./${filename}-dictd --read-format=Tabfile --write-format=DictOrg --write-options="dictzip=true" --name=${dictname}
+
+        # yomichan
+        pyglossary ./_${filename}-formatted.txt ./${filename}-yomichan.zip --read-format=Tabfile --write-format=Yomichan --name=${dictname}
+
+        # aard2
+        pyglossary ./_${filename}-formatted.txt ./${filename}-aard2.slob --read-format=Tabfile --write-format=Aard2Slob --name=${dictname}
+
+    - name: ZIP stardict
+      if: steps.check_new_release.outputs.should_continue == 'true'
+      run: |
+        for base in *.ifo; do
+          prefix="${base%.ifo}"
+          zip -j "${prefix}.zip" "$prefix".{ifo,dict,idx,syn} 2>/dev/null
+        done
+
+    - name: ZIP dictd
+      if: steps.check_new_release.outputs.should_continue == 'true'
+      run: |
+        for base in *.index; do
+          prefix="${base%.index}"
+          zip -j "${prefix}.zip" "$prefix".{index,dict.dz} 2>/dev/null
+        done
+
+    - name: Generate SHA256 checksums
+      if: steps.check_new_release.outputs.should_continue == 'true'
+      run: |
+        for file in *.{txt,zip,slob}; do
+          sha256sum "$file" > "$file.sha256";
+        done
+
+    - name: Create GitHub Release
+      if: steps.check_new_release.outputs.should_continue == 'true'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ steps.get_latest_release.outputs.latest_version }}
+      run: |
+        gh release create "$VERSION" \
+          *.txt *.zip *.slob \
+          --title "$VERSION" \
+          --generate-notes

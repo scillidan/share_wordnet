@@ -12,6 +12,8 @@ def convert(input_file, output_file):
         "</i>": "\033[0m",
         '<small>': "\033[2m",
         "</small>": "\033[0m",
+        '<font class="pos grammar" color="green">': "\033[32m",
+        "</font>": "\033[0m",
     }
 
     def convert_link(match):

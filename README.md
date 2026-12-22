@@ -10,10 +10,19 @@ Data from `Database Packages` on [WordNet](https://wordnet.princeton.edu/downloa
 2. Use them in GoldenDict (StarDict format), sdcv, dictd.
 3. See preview screenshot [here](asset/).
 
+### Local build
+
+Run `just setup`, then build from an upstream source or Tabfile with `just gen`. Output defaults to `dist/`; add `--format "stardict;sdcv"` for a smaller build. Run `just check` for the same lightweight gate used by Actions.
+
+```sh
+just gen wn3.1-dict --version 3.1 --name WordNet \
+  --prefix wordnet-3.1 --read-format Wordnet
+```
+
 ### sdcv
 
 ```sh
-sdcv --color --use-dict WordNet -n <word>
+sdcv -0 -1 --color --use-dict WordNet -n <word>
 ```
 
 ### dictd

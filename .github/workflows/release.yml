@@ -131,56 +131,22 @@ jobs:
       if: steps.check_new_release.outputs.should_continue == 'true'
       run: pip install pyglossary lxml beautifulsoup4 python-idzip tqdm pyicu
 
-    - name: Convert with pyglossary and python scripts
+    - name: Build dictionaries with the shared local/Action script
       if: steps.check_new_release.outputs.should_continue == 'true'
       env:
         VERSION: ${{ steps.get_latest_release.outputs.latest_version }}
       run: |
-        filename=wordnet-${VERSION}
-        dictname=WordNet
-
-        # stardict-original
-        pyglossary ./wn${VERSION}-dict ./${filename}-stardict-original --read-format=Wordnet --write-format=Stardict --name=${dictname}
-
-        # tabfile
-        pyglossary ./wn${VERSION}-dict ./_${filename}.txt --read-format=Wordnet --write-format=Tabfile
-
-        # tabfile-formatted
-        python text_format.py _${filename}.txt _${filename}-formatted.txt
-
-        # stardict
-        pyglossary ./_${filename}-formatted.txt ./${filename}-stardict --read-format=Tabfile --write-format=Stardict --name=${dictname}
-
-        # tabfile-formatted-html2ansi
-        python html2ansi.py _${filename}-formatted.txt _${filename}-formatted-html2ansi.txt
-
-        # sdcv
-        pyglossary ./_${filename}-formatted-html2ansi.txt ./${filename}-sdcv --read-format=Tabfile --write-format=Stardict --name=${dictname}
-
-        # dictd
-        pyglossary ./_${filename}-formatted-html2ansi.txt ./${filename}-dictd --read-format=Tabfile --write-format=DictOrg --write-options="dictzip=true" --name=${dictname}
-
-        # yomichan
-        pyglossary ./_${filename}-formatted.txt ./${filename}-yomichan.zip --read-format=Tabfile --write-format=Yomichan --name=${dictname}
-
-        # aard2
-        pyglossary ./_${filename}-formatted.txt ./${filename}-aard2.slob --read-format=Tabfile --write-format=Aard2Slob --name=${dictname}
-
-    - name: ZIP stardict
-      if: steps.check_new_release.outputs.should_continue == 'true'
-      run: |
-        for base in *.ifo; do
-          prefix="${base%.ifo}"
-          zip -j "${prefix}.zip" "$prefix".{ifo,dict,idx,syn} 2>/dev/null
-        done
-
-    - name: ZIP dictd
-      if: steps.check_new_release.outputs.should_continue == 'true'
-      run: |
-        for base in *.index; do
-          prefix="${base%.index}"
-          zip -j "${prefix}.zip" "$prefix".{index,dict.dz} 2>/dev/null
-        done
+        python scripts/check.py
+        pyglossary "wn${VERSION}-dict" "wordnet-${VERSION}-stardict-original" \
+          --read-format=Wordnet --write-format=Stardict --name=WordNet
+        zip -j "wordnet-${VERSION}-stardict-original.zip" \
+          "wordnet-${VERSION}-stardict-original".{ifo,dict,idx,syn}
+        python scripts/build.py "wn${VERSION}-dict" \
+          --version "$VERSION" \
+          --name WordNet \
+          --prefix "wordnet-${VERSION}" \
+          --read-format Wordnet \
+          --out .
 
     - name: Generate SHA256 checksums
       if: steps.check_new_release.outputs.should_continue == 'true'

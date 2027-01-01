@@ -221,18 +221,18 @@ def collect_issues(html_text: str, ansi_text: str) -> list[Issue]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tabfile", type=Path)
-    parser.add_argument("html_tabfile", type=Path, nargs="?")
+    parser.add_argument(
+        "html_tabfile",
+        type=Path,
+        help="source HTML Tabfile for round-trip comparison",
+    )
     args = parser.parse_args()
     try:
         ansi_text = read_lf(args.tabfile)
-        html_text = read_lf(args.html_tabfile) if args.html_tabfile else None
+        html_text = read_lf(args.html_tabfile)
     except (OSError, UnicodeError) as error:
         raise SystemExit(str(error)) from error
-    issues = (
-        collect_issues(html_text, ansi_text)
-        if html_text is not None
-        else find_issues(ansi_text)
-    )
+    issues = collect_issues(html_text, ansi_text)
     if issues:
         raise SystemExit(format_issues(issues, args.tabfile))
     print(f"OK: {args.tabfile}")

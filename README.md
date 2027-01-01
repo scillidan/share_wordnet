@@ -36,6 +36,12 @@ just gen --dist --format stardict --format sdcv
 
 # Build the separate original WordNet StarDict conversion.
 just gen --dist --format stardict-original
+
+# Re-generate and check the HTML Tabfile from cached raw (catches tags missed by gen_tabfile.py).
+V=$(cat download/.version); uv run scripts/gen_tabfile.py "download/wordnet-$V.raw.txt" "data/wordnet-$V.txt" && uv run scripts/check_tabfile.py "data/wordnet-$V.txt"
+
+# Re-generate the ANSI Tabfile and check it plus round-trip against the HTML Tabfile (just gen --data does not check ANSI).
+uv run scripts/gen_tabfile_ansi.py "data/wordnet-$V.txt" "data/wordnet-$V-ansi.txt" && uv run scripts/check_tabfile_ansi.py "data/wordnet-$V-ansi.txt" "data/wordnet-$V.txt"
 ```
 
 ### sdcv

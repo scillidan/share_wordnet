@@ -26,20 +26,17 @@ jobs:
     - name: Set up uv
       uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9  # v7
 
+    - name: Set up just
+      uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4
+
     - name: Set up mise
       uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59  # v5.9.0
       with:
         version: 2026.12.22
         cache: false
 
-    - name: Set up just
-      uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4
-
-    - name: Static checks (hk)
-      run: hk check --all
-
-    - name: Check WordNet conversion rules
-      run: uv run scripts/check_wordnet.py
+    - name: Run just check
+      run: just check
 
     - name: Generate data
       id: data

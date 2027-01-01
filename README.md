@@ -12,11 +12,30 @@ Data from `Database Packages` on [WordNet](https://wordnet.princeton.edu/downloa
 
 ### Local build
 
-Run `just setup`, then build from an upstream source or Tabfile with `just gen`. Output defaults to `dist/`; add `--format "stardict;sdcv"` for a smaller build. Run `just check` for the same lightweight gate used by Actions.
+Build dependencies: `uv`, `just`, Bash, `curl`, `git`, `zip`, `tar` and `sha256sum`; Python packages come from `requirements.txt`, and check tools are pinned in `mise.toml`.
 
 ```sh
-just gen wn3.1-dict --version 3.1 --name WordNet \
-  --prefix wordnet-3.1 --read-format Wordnet
+# Trust and install the mise-pinned check tools.
+mise trust
+mise install
+
+# Run static checks and WordNet content checks.
+just check
+
+# Sync upstream and build supported formats (aard2 is skipped on Windows).
+just gen
+
+# Sync and generate only the HTML Tabfile (no ANSI or packages).
+just gen --data
+
+# Build from the last sync cache; sync runs only if download/.version is missing.
+just gen --dist
+
+# Select formats with repeatable --format options.
+just gen --dist --format stardict --format sdcv
+
+# Build the separate original WordNet StarDict conversion.
+just gen --dist --format stardict-original
 ```
 
 ### sdcv

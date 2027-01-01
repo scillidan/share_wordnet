@@ -14,154 +14,50 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v6
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6
       with:
         persist-credentials: false
 
-    - name: Install system dependencies
+    - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y zip
+        sudo apt-get install -y zip unzip shellcheck
 
-    - name: (WordNet) Fetch latest release date
-      id: get_latest_release
-      run: |
-        base_url="https://wordnetcode.princeton.edu/wn"
-        version_pattern="^[0-9]+\.[0-9]+$"
-        known_versions=("3.1")
-        last_version_file="last_version.txt"
+    - name: Set up uv
+      uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9  # v7
 
-        if [[ -f $last_version_file ]]; then
-          last_version=$(cat $last_version_file)
-          echo "Last known version: $last_version"
-        else
-          last_version=""
-          echo "No last version file found"
-        fi
-
-        latest_version=""
-        for version in "${known_versions[@]}"; do
-          download_url="${base_url}${version}.dict.tar.gz"
-          echo "Checking: $download_url"
-          if curl --head --silent --fail "$download_url" > /dev/null; then
-            echo "Found valid version: $version"
-            latest_version="$version"
-            echo "latest_version=$latest_version" >> $GITHUB_OUTPUT
-            break
-          else
-            echo "Version $version not found or not accessible"
-          fi
-        done
-
-        if [[ -z "$latest_version" ]]; then
-          echo "ERROR: No valid version found"
-          exit 1
-        fi
-
-        echo "$latest_version" > "$last_version_file"
-        echo "Latest version: $latest_version"
-        echo "Last version: $last_version"
-
-    - name: (WordNet) Check last release version from GitHub releases
-      id: check_last_release
-      run: |
-        response=$(curl -s \
-          -H "Accept: application/vnd.github.v3+json" \
-          https://api.github.com/repos/${{ github.repository }}/releases/latest \
-          2>/dev/null || echo "")
-
-        if [[ -n "$response" ]] && [[ "$response" != *"Not Found"* ]]; then
-          LATEST_TAG=$(echo "$response" | grep '"tag_name"' | cut -d'"' -f4 || echo "")
-        else
-          LATEST_TAG=""
-        fi
-
-        if [[ -z "$LATEST_TAG" ]]; then
-          echo "No previous releases found or repository not accessible"
-          LATEST_TAG="v0.0.0"
-        fi
-
-        echo "last_release=$LATEST_TAG" >> $GITHUB_OUTPUT
-        echo "Last release from GitHub: $LATEST_TAG"
-
-    - name: (WordNet) Check if new release is available
-      id: check_new_release
-      run: |
-        LAST_RELEASE="${{ steps.check_last_release.outputs.last_release }}"
-        LATEST_VERSION="${{ steps.get_latest_release.outputs.latest_version }}"
-        echo "Comparing: GitHub tag '$LAST_RELEASE' vs Latest version '$LATEST_VERSION'"
-        CLEAN_TAG="${LAST_RELEASE#v}"
-
-        if [[ "$CLEAN_TAG" == "$LATEST_VERSION" ]]; then
-          echo "No new version available"
-          echo "should_continue=false" >> $GITHUB_OUTPUT
-        else
-          echo "New version found: $LATEST_VERSION (previous: $CLEAN_TAG)"
-          echo "should_continue=true" >> $GITHUB_OUTPUT
-        fi
-
-    - name: (WordNet) Exit if no new release
-      if: steps.check_new_release.outputs.should_continue == 'false'
-      run: |
-        echo "No new release available. Cancelling workflow."
-        exit 0
-
-    - name: (WordNet) Download latest version
-      if: steps.check_new_release.outputs.should_continue == 'true'
-      env:
-        VERSION: ${{ steps.get_latest_release.outputs.latest_version }}
-      run: |
-        wget "https://wordnetcode.princeton.edu/wn${VERSION}.dict.tar.gz"
-
-    - name: (WordNet) Decompress archive
-      if: steps.check_new_release.outputs.should_continue == 'true'
-      env:
-        VERSION: ${{ steps.get_latest_release.outputs.latest_version }}
-      run: |
-        mkdir wn${VERSION}-dict
-        tar -xzf "wn${VERSION}.dict.tar.gz" -C wn${VERSION}-dict --strip-components=1
-
-    - name: Set up Python
-      if: steps.check_new_release.outputs.should_continue == 'true'
-      uses: actions/setup-python@v6
+    - name: Set up mise
+      uses: jdx/mise-action@186c1e6956aee58542de6e7351b962c1cfdb5f59  # v5.9.0
       with:
-        python-version: "3.12"
+        version: 2026.12.22
+        cache: false
 
-    - name: Install pyglossary and dependencies
-      if: steps.check_new_release.outputs.should_continue == 'true'
-      run: pip install -r requirements.txt
+    - name: Set up just
+      uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3  # v4
 
-    - name: Build dictionaries with the shared local/Action script
-      if: steps.check_new_release.outputs.should_continue == 'true'
-      env:
-        VERSION: ${{ steps.get_latest_release.outputs.latest_version }}
-      run: |
-        python scripts/check.py
-        pyglossary "wn${VERSION}-dict" "wordnet-${VERSION}-stardict-original" \
-          --read-format=Wordnet --write-format=Stardict --name=WordNet
-        zip -j "wordnet-${VERSION}-stardict-original.zip" \
-          "wordnet-${VERSION}-stardict-original".{ifo,dict,idx,syn}
-        python scripts/build.py "wn${VERSION}-dict" \
-          --version "$VERSION" \
-          --name WordNet \
-          --prefix "wordnet-${VERSION}" \
-          --read-format Wordnet \
-          --out .
+    - name: Static checks (hk)
+      run: hk check --all
 
-    - name: Generate SHA256 checksums
-      if: steps.check_new_release.outputs.should_continue == 'true'
-      run: |
-        for file in *.{txt,zip,slob}; do
-          sha256sum "$file" > "$file.sha256";
-        done
+    - name: Check WordNet conversion rules
+      run: uv run scripts/check_wordnet.py
 
-    - name: Create GitHub Release
-      if: steps.check_new_release.outputs.should_continue == 'true'
+    - name: Generate data
+      id: data
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        VERSION: ${{ steps.get_latest_release.outputs.latest_version }}
+      run: just gen --data
+
+    - name: Build dictionaries
+      if: steps.data.outputs.new_release == 'true'
+      run: just gen --dist
+
+    - name: Create GitHub Release
+      if: steps.data.outputs.new_release == 'true'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ steps.data.outputs.version }}
       run: |
         gh release create "$VERSION" \
-          *.txt *.zip *.slob \
+          dist/*.zip dist/*.slob dist/SHA256SUMS \
           --title "$VERSION" \
           --generate-notes

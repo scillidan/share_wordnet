@@ -1,4 +1,6 @@
 dist/
+download/
+data/*.txt
 .venv/
 __pycache__/
 *.pyc

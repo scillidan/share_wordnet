@@ -44,6 +44,15 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: just gen --data
 
+    - name: Check HTML and ANSI Tabfiles
+      run: |
+        V=$(cat download/.version)
+        html="data/wordnet-$V.txt"
+        ansi="data/wordnet-$V-ansi.txt"
+        uv run scripts/gen_tabfile_ansi.py "$html" "$ansi"
+        uv run scripts/check_tabfile.py "$html"
+        uv run scripts/check_tabfile_ansi.py "$ansi" "$html"
+
     - name: Build dictionaries
       if: steps.data.outputs.new_release == 'true'
       run: just gen --dist

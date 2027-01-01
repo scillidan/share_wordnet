@@ -10,7 +10,38 @@ Data from `Database Packages` on [WordNet](https://wordnet.princeton.edu/downloa
 2. Use them in GoldenDict (StarDict format), sdcv, dictd.
 3. See preview screenshot [here](asset/).
 
-### Local build
+### sdcv
+
+```sh
+sdcv -0 -1 --color --use-dict WordNet -n <word>
+```
+
+### dictd
+
+```sh
+# Arch
+unzip wordnet-<version>-dictd.zip
+sudo cp wordnet-<version>-dictd.{index,dict.dz} /usr/share/dictd/
+sudo vim /etc/dict/dictd.conf
+```
+
+```
+# Add database
+database wordnet {
+	data /usr/share/dictd/wordnet-*-dictd.dict.dz
+	index /usr/share/dictd/wordnet-*-dictd.index
+}
+```
+
+```sh
+sudo systemctl restart dictd.service
+```
+
+```sh
+dict --host localhost --port 2528 --database wordnet -n <word>
+```
+
+## Local build
 
 Build dependencies: `uv`, `just`, Bash, `curl`, `git`, `zip`, `tar` and `sha256sum`; Python packages come from `requirements.txt`, and check tools are pinned in `mise.toml`.
 
@@ -42,35 +73,4 @@ V=$(cat download/.version); uv run scripts/gen_tabfile.py "download/wordnet-$V.r
 
 # Re-generate the ANSI Tabfile and check it plus round-trip against the HTML Tabfile (just gen --data does not check ANSI).
 uv run scripts/gen_tabfile_ansi.py "data/wordnet-$V.txt" "data/wordnet-$V-ansi.txt" && uv run scripts/check_tabfile_ansi.py "data/wordnet-$V-ansi.txt" "data/wordnet-$V.txt"
-```
-
-### sdcv
-
-```sh
-sdcv -0 -1 --color --use-dict WordNet -n <word>
-```
-
-### dictd
-
-```sh
-# Arch
-unzip wordnet-<version>-dictd.zip
-sudo cp wordnet-<version>-dictd.{index,dict.dz} /usr/share/dictd/
-sudo vim /etc/dict/dictd.conf
-```
-
-```
-# Add database
-database wordnet {
-	data /usr/share/dictd/wordnet-*-dictd.dict.dz
-	index /usr/share/dictd/wordnet-*-dictd.index
-}
-```
-
-```sh
-sudo systemctl restart dictd.service
-```
-
-```sh
-dict --host localhost --port 2528 --database wordnet -n <word>
 ```

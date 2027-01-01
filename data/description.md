@@ -1,0 +1,1 @@
+Copyright 2011 by Princeton University. All rights reserved | Licensed under the Princeton WordNet license, including permission to use, copy, modify and distribute without fee or royalty while preserving the copyright and disclaimer notices | License: https://wordnet.princeton.edu/license-and-commercial-use | Source: https://wordnet.princeton.edu/
